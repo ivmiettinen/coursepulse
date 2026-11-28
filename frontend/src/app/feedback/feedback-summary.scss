@@ -5,7 +5,7 @@
 
 section {
   padding: clamp(1rem, 4vw, 2rem);
-  background: var(--cp-surface);
+  background: var(--cp-highlight-background-color);
   border: 1px solid var(--cp-border);
   border-radius: 0.85rem;
 }
@@ -21,14 +21,24 @@ h2, h3, p {
 .metrics {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem 3rem;
-  margin: 1rem 0;
+  gap: 1rem;
+  margin: 1.25rem 0 1.5rem;
+}
+
+.metrics > div {
+  padding: 0.75rem 1.25rem;
+  background: var(--cp-surface);
+  border-radius: 0.5rem;
+  min-width: min(10rem, 100%);
+  max-width: 100%;
 }
 
 dd {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 2rem;
   font-weight: 700;
+  color: var(--cp-brand-text-color);
+  font-variant-numeric: tabular-nums;
 }
 
 .distribution {
@@ -46,7 +56,7 @@ li {
 }
 
 .track {
-  background: var(--cp-highlight-background-color);
+  background: var(--cp-surface);
   border-radius: 0.25rem;
 }
 

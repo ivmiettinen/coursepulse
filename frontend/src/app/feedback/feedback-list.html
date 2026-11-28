@@ -1,6 +1,7 @@
 @let result = state();
 <section aria-labelledby="feedback-title" [attr.aria-busy]="result.status === 'loading'">
-  <h2 id="feedback-title">Feedback</h2>
+  <h2 id="feedback-title">Individual responses</h2>
+  <p class="section-description">Search, filter and browse individual responses.</p>
   <app-feedback-filter-bar [initialSort]="initialPreferences().sort" (filtersChange)="applyFilters($event)" (sortChange)="changeSort($event)" />
   <div class="loading-indicator">
     @switch (result.status) {
@@ -33,10 +34,20 @@
         Showing {{ displayed.page.page * displayed.page.size + 1 }}–{{ displayed.page.page * displayed.page.size + displayed.page.content.length }} of {{ displayed.page.totalElements }} feedback
         entries. {{ sortLabels[displayed.sort] }}.
       </p>
-      <table class="feedback-table">
-        <caption>
-          Course offering feedback — submission dates in UTC
-        </caption>
+      <p id="feedback-description" class="feedback-description">
+        Course offering feedback — submission dates in UTC
+      </p>
+      <mat-paginator
+        class="top-pagination"
+        aria-label="Feedback pagination above results"
+        [length]="feedbackTotalCount()"
+        [pageIndex]="selectedFeedbackQuery().page"
+        [pageSize]="selectedFeedbackQuery().size"
+        [pageSizeOptions]="[10, 20, 50]"
+        showFirstLastButtons
+        (page)="changePage($event)"
+      />
+      <table class="feedback-table" aria-labelledby="feedback-description">
         <thead>
           <tr>
             <th scope="col">Rating</th>
@@ -62,7 +73,7 @@
           }
         </tbody>
       </table>
-      <ul class="feedback-cards" aria-label="Course offering feedback">
+      <ul class="feedback-cards" aria-labelledby="feedback-description">
         @for (feedback of displayed.page.content; track feedback.id) {
           <li>
             <dl>
@@ -83,7 +94,7 @@
     }
   }
   <mat-paginator
-    aria-label="Feedback pagination"
+    aria-label="Feedback pagination below results"
     [length]="feedbackTotalCount()"
     [pageIndex]="selectedFeedbackQuery().page"
     [pageSize]="selectedFeedbackQuery().size"

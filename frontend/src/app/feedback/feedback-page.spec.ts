@@ -49,7 +49,7 @@ describe('FeedbackPage', () => {
   afterEach(() => httpTesting.verify());
 
   it('loads course details before requesting feedback', async () => {
-    expect(element.querySelector('[role="status"]')?.textContent).toContain(
+    expect(element.querySelector('p[role="status"]')?.textContent).toContain(
       'Loading course details',
     );
     expect(element.querySelector('[aria-busy="true"]')).not.toBeNull();
@@ -122,7 +122,7 @@ describe('FeedbackPage', () => {
       retry!.click();
       await fixture.whenStable();
 
-      expect(element.querySelector('[role="status"]')?.textContent).toContain(
+      expect(element.querySelector('p[role="status"]')?.textContent).toContain(
         'Loading course details',
       );
       expect(element.querySelector('[role="alert"]')).toBeNull();
@@ -161,8 +161,11 @@ describe('FeedbackPage', () => {
     return TestbedHarnessEnvironment.loader(fixture).getHarness(MatPaginatorHarness);
   }
 
-  it('uses the total count to navigate between page bounds', async () => {
+  it('keeps both paginators in sync when navigating and changing page size', async () => {
     const paginator = await loadPaginatedFeedback();
+    const paginators = await TestbedHarnessEnvironment.loader(fixture).getAllHarnesses(MatPaginatorHarness);
+    expect(paginators.length).toBe(2);
+    const bottomPaginator = paginators[1];
     expect(await paginator.getPageSize()).toBe(20);
     expect(await paginator.getRangeLabel()).toBe('1 – 20 of 43');
     expect(await paginator.isPreviousPageDisabled()).toBe(true);
@@ -172,8 +175,28 @@ describe('FeedbackPage', () => {
       content: [41, 42, 43].map(feedback),
     });
     await fixture.whenStable();
-    expect(element.querySelector('[role="status"]')?.textContent).toContain('Showing 41–43 of 43');
+    expect(element.querySelector('p[role="status"]')?.textContent).toContain('Showing 41–43 of 43');
     expect(await paginator.isNextPageDisabled()).toBe(true);
+    expect(await bottomPaginator.getRangeLabel()).toBe('41 – 43 of 43');
+    expect(await bottomPaginator.isNextPageDisabled()).toBe(true);
+    await bottomPaginator.setPageSize(10);
+    httpTesting.expectOne('/api/course-offerings/1/feedback?page=0&size=10&sort=submittedAt,desc').flush({
+      ...emptyPage, size: 10, totalElements: 43, totalPages: 5,
+      content: Array.from({ length: 10 }, (_, index) => feedback(index + 1)),
+    });
+    await fixture.whenStable();
+    for (const control of paginators) {
+      expect(await control.getPageSize()).toBe(10);
+      expect(await control.getRangeLabel()).toBe('1 – 10 of 43');
+      expect(await control.isPreviousPageDisabled()).toBe(true);
+    }
+    await bottomPaginator.goToNextPage();
+    httpTesting.expectOne('/api/course-offerings/1/feedback?page=1&size=10&sort=submittedAt,desc').flush({
+      ...emptyPage, page: 1, size: 10, totalElements: 43, totalPages: 5,
+      content: Array.from({ length: 10 }, (_, index) => feedback(index + 11)),
+    });
+    await fixture.whenStable();
+    expect(await paginator.getRangeLabel()).toBe('11 – 20 of 43');
     httpTesting.expectNone('/api/course-offerings/1');
   });
 
@@ -181,7 +204,7 @@ describe('FeedbackPage', () => {
   it('shows feedback loading independently of the course heading', async () => {
     await loadCourseDetails();
     expect(element.querySelector('h1')?.textContent).toBe(offering.courseName);
-    expect(element.querySelector('[role="status"]')?.textContent).toContain('Loading feedback');
+    expect(element.querySelector('p[role="status"]')?.textContent).toContain('Loading feedback');
     expect(element.querySelector('app-feedback-list [aria-busy="true"]')).not.toBeNull();
     httpTesting.expectOne({ method: 'GET', url: feedbackUrl }).flush(emptyPage);
   });
@@ -208,8 +231,14 @@ describe('FeedbackPage', () => {
     expect(rows[1].querySelector('.comment')?.textContent).toBe('No comment provided.');
     expect(rows[0].querySelector('time')?.textContent).toBe('Oct 28, 2026');
     expect(rows[0].querySelector('time')?.getAttribute('datetime')).toBe('2026-10-28T23:30:00Z');
-    expect(element.querySelector('[role="status"]')?.textContent).toContain('Showing 1–2 of 23');
-    expect(element.querySelector('caption')?.textContent).toContain('UTC');
+    expect(element.querySelector('p[role="status"]')?.textContent).toContain('Showing 1–2 of 23');
+    const description = element.querySelector('#feedback-description')!;
+    const topPagination = element.querySelector('.top-pagination')!;
+    const table = element.querySelector('table')!;
+    expect(description.textContent).toContain('UTC');
+    expect(table.getAttribute('aria-labelledby')).toBe(description.id);
+    expect(description.nextElementSibling).toBe(topPagination);
+    expect(topPagination.nextElementSibling).toBe(table);
     const cards = element.querySelectorAll('.feedback-cards li');
     expect(cards.length).toBe(2);
     expect(cards[0].textContent).toContain('4 / 5');
@@ -225,7 +254,7 @@ describe('FeedbackPage', () => {
     await loadCourseDetails();
     httpTesting.expectOne(feedbackUrl).flush(emptyPage);
     await fixture.whenStable();
-    expect(element.querySelector('[role="status"]')?.textContent).toContain('No feedback yet');
+    expect(element.querySelector('p[role="status"]')?.textContent).toContain('No feedback yet');
     expect(element.querySelector('table')).toBeNull();
     expect(element.querySelector('[aria-busy="true"]')).toBeNull();
   });
@@ -253,13 +282,13 @@ describe('FeedbackPage', () => {
         expect(element.querySelector('h1')?.textContent).toBe(offering.courseName);
         element.querySelector<HTMLButtonElement>('app-feedback-list .loading-indicator button')!.click();
         await fixture.whenStable();
-        expect(element.querySelector('[role="status"]')?.textContent).toContain('Loading feedback');
+        expect(element.querySelector('p[role="status"]')?.textContent).toContain('Loading feedback');
         expect(element.querySelector('[role="alert"]')).toBeNull();
         httpTesting.expectNone('/api/course-offerings/1');
       }
       httpTesting.expectOne(feedbackUrl).flush(emptyPage);
       await fixture.whenStable();
-      expect(element.querySelector('[role="status"]')?.textContent).toContain('No feedback yet');
+      expect(element.querySelector('p[role="status"]')?.textContent).toContain('No feedback yet');
     },
   );
 

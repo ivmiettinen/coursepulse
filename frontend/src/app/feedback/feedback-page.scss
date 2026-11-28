@@ -3,7 +3,7 @@
 }
 
 .page-label {
-  color: var(--cp-secondary-text-color);
+  color: var(--cp-highlight-text-color);
   font-size: 0.8rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -16,6 +16,8 @@ h1 {
   line-height: 1.2;
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
 }
 
 .offering-details {
@@ -32,7 +34,7 @@ h1 {
 
 dt {
   margin-bottom: 0.35rem;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
 }
 
 dd {
