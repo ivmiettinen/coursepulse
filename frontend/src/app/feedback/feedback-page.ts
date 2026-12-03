@@ -13,8 +13,11 @@ import { CourseOffering } from '../course/course-offering';
 import { CourseOfferingApi } from '../course/course-offering-api';
 import { FeedbackList } from './feedback-list';
 import { FeedbackSummary } from './feedback-summary';
-import { FeedbackRouteSelection, parseSelectionFromQueryParams } from './feedback-route-selection';
-import { FeedbackSort } from './feedback.models';
+import {
+  defaultFeedbackQuery, feedbackQueryToParams, FeedbackRouteSelection,
+  isSameFeedbackQuery, parseFeedbackQueryParams, parseSelectionFromQueryParams,
+} from './feedback-route-selection';
+import { FeedbackQuery } from './feedback.models';
 
 // Keep the original demo offering as the default, even when newer offerings are added.
 const DEFAULT_DEMO_OFFERING_ID = 1;
@@ -48,9 +51,10 @@ export class FeedbackPage {
   protected readonly state = signal<OfferingState>({ status: 'loading' });
   protected readonly selectedCourseId = signal<number | null>(null);
   protected readonly offerings = signal<readonly CourseOffering[]>([]);
-  protected readonly preferences = signal<{ size: number; sort: FeedbackSort }>({
-    size: 20, sort: 'submittedAt,desc',
-  });
+  protected readonly routeQuery = toSignal(this.route.queryParamMap.pipe(
+    map(parseFeedbackQueryParams),
+    distinctUntilChanged(isSameFeedbackQuery),
+  ), { requireSync: true });
 
   protected readonly coursesState = toSignal(
     this.reloadCourses.pipe(
@@ -77,11 +81,25 @@ export class FeedbackPage {
   }
 
   protected selectCourse(courseId: number): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { courseId } });
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { courseId, ...feedbackQueryToParams(this.routeQueryForNewOffering()) },
+    });
   }
 
-  protected navigateToOffering(offeringId: number, replaceUrl = false): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { offeringId }, replaceUrl });
+  protected selectOffering(offeringId: number): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { offeringId, ...feedbackQueryToParams(this.routeQueryForNewOffering()) },
+    });
+  }
+
+  protected changeFeedbackRouteQuery(routeQuery: Required<FeedbackQuery>): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: feedbackQueryToParams(routeQuery),
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected retry(): void {
@@ -93,13 +111,29 @@ export class FeedbackPage {
     this.reloadCourses.next();
   }
 
+  private routeQueryForNewOffering(): Required<FeedbackQuery> {
+    // Keep display preferences, but start a new offering without filters or a selected page.
+    const { size, sort } = this.routeQuery();
+    return { ...defaultFeedbackQuery, size, sort };
+  }
+
+  private redirectToDefaultOffering(offeringId: number): void {
+    // A link such as /feedback?search=exercises needs an offering ID, but must keep its search.
+    // Replace this incomplete URL so Back does not revisit the automatic redirect.
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { offeringId, ...feedbackQueryToParams(this.routeQuery()) },
+      replaceUrl: true,
+    });
+  }
+
   private loadSelection(selection: FeedbackRouteSelection): Observable<OfferingState> {
     let request: Observable<OfferingState>;
     if (selection.type === 'course') {
       request = this.loadDefaultCourseOffering(selection.id);
     } else if (selection.id === null) {
       // Set the default URL first. Its route change will start the only offering request.
-      this.navigateToOffering(DEFAULT_DEMO_OFFERING_ID, true);
+      this.redirectToDefaultOffering(DEFAULT_DEMO_OFFERING_ID);
       return of({ status: 'loading' });
     } else {
       request = this.loadSelectedOffering(selection.id);
@@ -117,7 +151,7 @@ export class FeedbackPage {
         // A new course needs an offering selection. Use its first offering;
         // the URL change loads its details and feedback. Replace the temporary
         // course URL so Back returns to the previous offering.
-        this.navigateToOffering(offerings[0].id, true);
+        this.redirectToDefaultOffering(offerings[0].id);
         return EMPTY;
       }),
       catchError(() => of<OfferingState>({

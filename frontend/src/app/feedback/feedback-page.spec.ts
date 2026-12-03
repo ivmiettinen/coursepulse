@@ -170,6 +170,8 @@ describe('FeedbackPage', () => {
     expect(await paginator.getRangeLabel()).toBe('1 – 20 of 43');
     expect(await paginator.isPreviousPageDisabled()).toBe(true);
     await paginator.goToLastPage();
+    expect(TestBed.inject(Router).parseUrl(TestBed.inject(Router).url).queryParams)
+      .toEqual({ offeringId: '1', page: '2' });
     httpTesting.expectOne('/api/course-offerings/1/feedback?page=2&size=20&sort=submittedAt,desc').flush({
       ...emptyPage, page: 2, totalElements: 43, totalPages: 3,
       content: [41, 42, 43].map(feedback),
@@ -180,6 +182,8 @@ describe('FeedbackPage', () => {
     expect(await bottomPaginator.getRangeLabel()).toBe('41 – 43 of 43');
     expect(await bottomPaginator.isNextPageDisabled()).toBe(true);
     await bottomPaginator.setPageSize(10);
+    expect(TestBed.inject(Router).parseUrl(TestBed.inject(Router).url).queryParams)
+      .toEqual({ offeringId: '1', size: '10' });
     httpTesting.expectOne('/api/course-offerings/1/feedback?page=0&size=10&sort=submittedAt,desc').flush({
       ...emptyPage, size: 10, totalElements: 43, totalPages: 5,
       content: Array.from({ length: 10 }, (_, index) => feedback(index + 1)),
