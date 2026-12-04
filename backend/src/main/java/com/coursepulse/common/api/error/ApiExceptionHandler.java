@@ -2,12 +2,15 @@ package com.coursepulse.common.api.error;
 
 import com.coursepulse.course.CourseNotFoundException;
 import com.coursepulse.course.CourseOfferingNotFoundException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -20,6 +23,21 @@ import java.util.List;
 
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    @ExceptionHandler({DataAccessException.class, TransactionException.class})
+    public ProblemDetail handleDataAccessFailure(RuntimeException exception) {
+        logger.error("Database operation failed.", exception);
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "Something went wrong. Please try again.");
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException exception,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ProblemDetail errorResponse = ProblemDetail.forStatusAndDetail(status,
+                "The request body has an invalid format.");
+        return handleExceptionInternal(exception, errorResponse, headers, status, request);
+    }
 
     @ExceptionHandler(CourseNotFoundException.class)
     public ProblemDetail handleCourseNotFound(CourseNotFoundException exception) {

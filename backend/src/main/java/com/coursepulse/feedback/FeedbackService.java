@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -26,6 +26,15 @@ public class FeedbackService {
                            CourseOfferingRepository courseOfferingRepository) {
         this.feedbackRepository = feedbackRepository;
         this.courseOfferingRepository = courseOfferingRepository;
+    }
+
+    @Transactional
+    public FeedbackDto submitFeedback(Long courseOfferingId, CreateFeedbackRequest request) {
+        var offering = courseOfferingRepository.findById(courseOfferingId)
+                .orElseThrow(() -> new CourseOfferingNotFoundException(courseOfferingId));
+        Feedback feedback = new Feedback(offering, request.rating(), request.comment(), Instant.now());
+        Feedback savedFeedback = feedbackRepository.save(feedback);
+        return FeedbackMapper.toDto(savedFeedback);
     }
 
     public FeedbackPageDto getFeedback(Long courseOfferingId, FeedbackQuery query) {
