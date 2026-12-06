@@ -3,6 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatPaginatorHarness } from '@angular/material/paginator/testing';
+import { MatSelectHarness } from '@angular/material/select/testing';
+import { OverlayContainer } from '@angular/cdk/overlay';
+import { FeedbackFormLauncher } from './feedback-form-launcher';
+import { MatDialog } from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
 import { provideRouter, Router } from '@angular/router';
 import { CourseOffering } from '../course/course-offering';
 import { FeedbackPage } from './feedback-page';
@@ -30,6 +35,7 @@ describe('FeedbackPage', () => {
   };
   let fixture: ComponentFixture<FeedbackPage>;
   let element: HTMLElement;
+  let overlay: HTMLElement;
   let httpTesting: HttpTestingController;
 
   beforeEach(async () => {
@@ -41,6 +47,7 @@ describe('FeedbackPage', () => {
     await TestBed.inject(Router).navigateByUrl('/?offeringId=1');
     fixture = TestBed.createComponent(FeedbackPage);
     element = fixture.nativeElement as HTMLElement;
+    overlay = TestBed.inject(OverlayContainer).getContainerElement();
     fixture.detectChanges();
     httpTesting.expectOne('/api/courses').flush([{ id: 1, code: 'CS101', name: offering.courseName }]);
     await fixture.whenStable();
@@ -49,6 +56,7 @@ describe('FeedbackPage', () => {
   afterEach(() => httpTesting.verify());
 
   it('loads course details before requesting feedback', async () => {
+    expect(TestBed.inject(FeedbackFormLauncher).isFeedbackFormInitialized()).toBe(false);
     expect(element.querySelector('p[role="status"]')?.textContent).toContain(
       'Loading course details',
     );
@@ -58,6 +66,7 @@ describe('FeedbackPage', () => {
     );
     httpTesting.expectNone('/api/course-offerings/1/feedback?page=0&size=20&sort=submittedAt,desc');
     await loadCourseDetails();
+    expect(TestBed.inject(FeedbackFormLauncher).isFeedbackFormInitialized()).toBe(true);
     httpTesting.expectOne(feedbackUrl).flush(emptyPage);
   });
 
@@ -345,5 +354,171 @@ describe('FeedbackPage', () => {
     fixture.destroy();
 
     expect(request.cancelled).toBe(true);
+  });
+
+  async function openFeedbackForm(): Promise<void> {
+    await loadCourseDetails();
+    httpTesting.expectOne(feedbackUrl).flush(emptyPage);
+    await fixture.whenStable();
+    TestBed.inject(FeedbackFormLauncher).open();
+    await fixture.whenStable();
+  }
+
+  function submitFeedbackForm(): void {
+    overlay.querySelector<HTMLFormElement>('#feedback-form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  }
+
+  function setComment(comment: string): void {
+    const textarea = overlay.querySelector<HTMLTextAreaElement>('#feedback-form textarea')!;
+    textarea.value = comment;
+    textarea.dispatchEvent(new Event('input'));
+  }
+
+  async function selectFeedbackRating(): Promise<void> {
+    const rating = await TestbedHarnessEnvironment.documentRootLoader(fixture)
+      .getHarness(MatSelectHarness.with({ selector: '#feedback-form mat-select' }));
+    await rating.clickOptions({ text: '4 / 5' });
+  }
+
+  it('requires a rating and a nonblank comment of at most 2000 characters including whitespace', async () => {
+    await openFeedbackForm();
+    submitFeedbackForm();
+    await fixture.whenStable();
+    expect(overlay.querySelector('#feedback-form')?.textContent).toContain('Select a rating');
+    expect(overlay.querySelector('#feedback-form')?.textContent).toContain('Enter a comment');
+    await selectFeedbackRating();
+    for (const comment of [' \n\t\u2003', 'a'.repeat(2001)]) {
+      setComment(comment);
+      submitFeedbackForm();
+      await fixture.whenStable();
+      httpTesting.expectNone((request) => request.method === 'POST');
+    }
+    setComment(' \u2003' + 'a'.repeat(1996) + '\n ');
+    await fixture.whenStable();
+    expect(overlay.querySelector('#comment-count')?.textContent).toContain('2000 / 2000 characters');
+    expect(overlay.querySelector<HTMLTextAreaElement>('textarea')!.maxLength).toBe(2000);
+    submitFeedbackForm();
+    const request = httpTesting.expectOne({ method: 'POST', url: '/api/course-offerings/1/feedback' });
+    expect(request.request.body).toEqual({ rating: 4, comment: 'a'.repeat(1996) });
+    request.flush(null, { status: 503, statusText: 'Service Unavailable' });
+  });
+
+  it('locks submission and selections, preserves failed input and retries successfully', async () => {
+    await openFeedbackForm();
+    await selectFeedbackRating();
+    setComment(' Useful examples. ');
+    submitFeedbackForm();
+    await fixture.whenStable();
+    const request = httpTesting.expectOne({ method: 'POST', url: '/api/course-offerings/1/feedback' });
+    submitFeedbackForm();
+    httpTesting.expectNone((candidate) => candidate.method === 'POST');
+    const selects = await TestbedHarnessEnvironment.documentRootLoader(fixture).getAllHarnesses(MatSelectHarness.with({ selector: '.course-selection mat-select' }));
+    for (const select of selects) expect(await select.isDisabled()).toBe(true);
+    expect(overlay.querySelector<HTMLTextAreaElement>('#feedback-form textarea')!.disabled).toBe(true);
+    expect(overlay.querySelector<HTMLButtonElement>('#feedback-form button[type="submit"]')!.disabled).toBe(true);
+    expect(overlay.querySelector<HTMLButtonElement>('#feedback-form button[type="button"]')!.disabled).toBe(true);
+    expect(TestBed.inject(FeedbackFormLauncher).isSubmitting()).toBe(true);
+    request.error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    expect(overlay.querySelector<HTMLTextAreaElement>('#feedback-form textarea')!.value).toBe(' Useful examples. ');
+    expect(overlay.querySelector('#feedback-form [role="alert"]')?.textContent).toContain('Please try again');
+    const selectedRating = await TestbedHarnessEnvironment.documentRootLoader(fixture)
+      .getHarness(MatSelectHarness.with({ selector: '#feedback-form mat-select' }));
+    expect(await selectedRating.getValueText()).toBe('4 / 5');
+    submitFeedbackForm();
+    const closed = firstValueFrom(TestBed.inject(MatDialog).openDialogs[0].afterClosed());
+    httpTesting.expectOne({ method: 'POST', url: '/api/course-offerings/1/feedback' }).flush({
+      ...feedback(50), rating: 4, comment: 'Useful examples.',
+    }, { status: 201, statusText: 'Created' });
+    await closed;
+    await fixture.whenStable();
+    httpTesting.expectOne(feedbackUrl).flush(emptyPage);
+    httpTesting.expectOne('/api/course-offerings/1/feedback-summary').flush({
+      totalFeedback: 2, averageRating: 4.5, ratingDistribution: [],
+    });
+    expect(element.querySelector('app-feedback-form [role="status"]')?.textContent).toContain('has been saved');
+    TestBed.inject(FeedbackFormLauncher).open();
+    await fixture.whenStable();
+    expect(overlay.querySelector<HTMLTextAreaElement>('#feedback-form textarea')!.value).toBe('');
+    const rating = await TestbedHarnessEnvironment.documentRootLoader(fixture)
+      .getHarness(MatSelectHarness.with({ selector: '#feedback-form mat-select' }));
+    expect(await rating.getValueText()).toBe('');
+  });
+
+  it('keeps the draft when the dialog is closed and reopened', async () => {
+    await openFeedbackForm();
+    await selectFeedbackRating();
+    setComment('Unfinished example.');
+    await fixture.whenStable();
+    expect(overlay.querySelector('#comment-count')?.textContent).toContain('19 / 2000');
+    const closed = firstValueFrom(TestBed.inject(MatDialog).openDialogs[0].afterClosed());
+    overlay.querySelector<HTMLButtonElement>('#feedback-form button[type="button"]')!.click();
+    await closed;
+    await fixture.whenStable();
+    expect(overlay.querySelector('#feedback-form')).toBeNull();
+    TestBed.inject(FeedbackFormLauncher).open();
+    await fixture.whenStable();
+    expect(overlay.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('Unfinished example.');
+    const rating = await TestbedHarnessEnvironment.documentRootLoader(fixture)
+      .getHarness(MatSelectHarness.with({ selector: '#feedback-form mat-select' }));
+    expect(await rating.getValueText()).toBe('4 / 5');
+    httpTesting.expectNone((request) => request.method === 'POST');
+  });
+
+  it('refreshes the current query after saving, keeps the search draft and retries reads without another POST', async () => {
+    await openFeedbackForm();
+    const router = TestBed.inject(Router);
+    const url = '/?offeringId=1&search=examples&rating=4&sort=rating,asc&page=1&size=10';
+    await router.navigateByUrl(url);
+    await fixture.whenStable();
+    const listUrl = '/api/course-offerings/1/feedback?page=1&size=10&sort=rating,asc&search=examples&rating=4';
+    httpTesting.expectOne(listUrl).flush({ ...emptyPage, page: 1, size: 10 });
+    const search = element.querySelector<HTMLInputElement>('app-feedback-filter-bar input')!;
+    search.value = 'unfinished draft';
+    search.dispatchEvent(new Event('input'));
+    await selectFeedbackRating();
+    setComment('Example feedback.');
+    submitFeedbackForm();
+    httpTesting.expectOne({ method: 'POST', url: '/api/course-offerings/1/feedback' }).flush(feedback(50));
+    await fixture.whenStable();
+    expect(router.url).toBe(url);
+    expect(search.value).toBe('unfinished draft');
+    httpTesting.expectOne(listUrl).flush(null, { status: 503, statusText: 'Service Unavailable' });
+    httpTesting.expectOne('/api/course-offerings/1/feedback-summary')
+      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    await fixture.whenStable();
+    element.querySelector<HTMLButtonElement>('app-feedback-list .loading-indicator button')!.click();
+    element.querySelector<HTMLButtonElement>('app-feedback-summary button')!.click();
+    await fixture.whenStable();
+    httpTesting.expectOne(listUrl).flush({ ...emptyPage, page: 1, size: 10 });
+    httpTesting.expectOne('/api/course-offerings/1/feedback-summary').flush({
+      totalFeedback: 2, averageRating: 4.5, ratingDistribution: [],
+    });
+    httpTesting.expectNone((request) => request.method === 'POST');
+    expect(search.value).toBe('unfinished draft');
+  });
+
+  it('discards the offering draft and ignores its pending response when navigation changes the offering', async () => {
+    await openFeedbackForm();
+    await selectFeedbackRating();
+    setComment('Old offering draft.');
+    submitFeedbackForm();
+    const request = httpTesting.expectOne({ method: 'POST', url: '/api/course-offerings/1/feedback' });
+    await TestBed.inject(Router).navigateByUrl('/?offeringId=2');
+    await fixture.whenStable();
+    expect(request.cancelled).toBe(true);
+    expect(TestBed.inject(FeedbackFormLauncher).isFeedbackFormInitialized()).toBe(false);
+    httpTesting.expectOne('/api/course-offerings/2').flush({ ...offering, id: 2 });
+    await fixture.whenStable();
+    httpTesting.expectOne('/api/course-offerings/2/feedback?page=0&size=20&sort=submittedAt,desc').flush(emptyPage);
+    httpTesting.expectOne('/api/course-offerings/2/feedback-summary').flush({
+      totalFeedback: 0, averageRating: null, ratingDistribution: [],
+    });
+    TestBed.inject(FeedbackFormLauncher).open();
+    await fixture.whenStable();
+    expect(overlay.querySelector<HTMLTextAreaElement>('#feedback-form textarea')!.value).toBe('');
+    expect(element.querySelector('app-feedback-form [role="status"]')?.textContent).not.toContain('saved');
+    expect(overlay.querySelector<HTMLButtonElement>('#feedback-form button[type="submit"]')!.disabled).toBe(false);
   });
 });

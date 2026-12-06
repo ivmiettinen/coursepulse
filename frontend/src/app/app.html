@@ -11,6 +11,9 @@
       </svg>
       <span>Course<span class="brand-accent">Pulse</span></span>
     </span>
+    <button mat-flat-button type="button" aria-haspopup="dialog"
+      [disabled]="!feedbackFormLauncher.isFeedbackFormInitialized() || feedbackFormLauncher.isSubmitting()"
+      (click)="feedbackFormLauncher.open()">Give feedback</button>
   </div>
 </header>
 <main #mainContent id="main-content" tabindex="-1">

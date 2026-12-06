@@ -18,6 +18,11 @@ export interface Feedback {
 
 export type FeedbackRating = 1 | 2 | 3 | 4 | 5;
 
+export interface CreateFeedbackRequest {
+  readonly rating: number;
+  readonly comment: string;
+}
+
 // Matches the backend's FeedbackSummaryDto response for the entire offering.
 export interface FeedbackSummaryResponse {
   readonly totalFeedback: number;

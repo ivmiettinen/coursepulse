@@ -1,0 +1,45 @@
+<div role="status">
+  @if (isSaved()) {
+    <p>Thank you! Your feedback has been saved. The summary and current page are being refreshed.
+      Your feedback may appear on another page or outside the current filters.</p>
+  }
+</div>
+<ng-template #dialogTemplate>
+  <h2 mat-dialog-title id="feedback-form-title" tabindex="-1">Give feedback</h2>
+  <form id="feedback-form" [formGroup]="form" (ngSubmit)="submit()"
+    aria-labelledby="feedback-form-title" [attr.aria-busy]="isSubmitting()">
+    <mat-dialog-content>
+      <p class="offering-description">{{ offering().courseCode }} — {{ offering().courseName }} · {{ offering().academicYear }} · {{ offering().period }}</p>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Rating</mat-label>
+        <mat-select id="feedback-rating" formControlName="rating" required>
+          @for (rating of ratings; track rating) {
+            <mat-option [value]="rating">{{ rating }} / 5</mat-option>
+          }
+        </mat-select>
+        <mat-error>Select a rating from 1 to 5.</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="comment-field">
+        <mat-label>Comment</mat-label>
+        <textarea matInput formControlName="comment" required maxlength="2000" rows="5"
+          aria-describedby="comment-count"></textarea>
+        @if (form.controls.comment.hasError('required')) {
+          <mat-error>Enter a comment.</mat-error>
+        }
+      </mat-form-field>
+      <p id="comment-count" class="character-count">
+        {{ form.controls.comment.value.length }} / 2000 characters
+      </p>
+      @if (isError()) {
+        <p role="alert">We could not confirm that your feedback was saved. Your input is still here. Please try again.</p>
+      }
+      @if (isSubmitting()) { <p role="status">Saving your feedback…</p> }
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button mat-button type="button" [disabled]="isSubmitting()" (click)="close()">Close</button>
+      <button mat-flat-button type="submit" [disabled]="isSubmitting()">
+        {{ isSubmitting() ? 'Submitting…' : isError() ? 'Try again' : 'Submit feedback' }}
+      </button>
+    </mat-dialog-actions>
+  </form>
+</ng-template>

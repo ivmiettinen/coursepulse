@@ -12,7 +12,7 @@
       } @else {
         <mat-form-field appearance="outline">
           <mat-label>Course</mat-label>
-          <mat-select [value]="selectedCourseId()" (selectionChange)="selectCourse($event.value)">
+          <mat-select [value]="selectedCourseId()" [disabled]="isSubmitting()" (selectionChange)="selectCourse($event.value)">
             @for (course of courses.courses; track course.id) {
               <mat-option [value]="course.id">{{ course.code }} — {{ course.name }}</mat-option>
             }
@@ -25,7 +25,7 @@
   <mat-form-field appearance="outline">
     <mat-label>Course offering</mat-label>
     <mat-select [value]="page.status === 'ready' ? page.offering.id : null"
-      [disabled]="offerings().length === 0"
+      [disabled]="isSubmitting() || offerings().length === 0"
       (selectionChange)="selectOffering($event.value)">
       @for (offering of offerings(); track offering.id) {
         <mat-option [value]="offering.id">{{ offering.academicYear }} — {{ offering.period }}</mat-option>
@@ -74,6 +74,8 @@
       </dl>
     </header>
     @for (offering of [page.offering]; track offering.id) {
+      <app-feedback-form [offering]="offering"
+        (submittingChange)="isSubmitting.set($event)" (saved)="refreshFeedback()" />
       <app-feedback-summary [courseOfferingId]="offering.id" />
       <app-feedback-list
         [courseOfferingId]="offering.id"

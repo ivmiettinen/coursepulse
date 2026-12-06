@@ -1,11 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { FeedbackPageResponse, FeedbackQuery, FeedbackSummaryResponse } from './feedback.models';
+import { CreateFeedbackRequest, Feedback, FeedbackPageResponse, FeedbackQuery, FeedbackSummaryResponse } from './feedback.models';
 
 @Injectable({ providedIn: 'root' })
 export class FeedbackApi {
   private readonly http = inject(HttpClient);
+
+  submitFeedback(courseOfferingId: number, feedback: CreateFeedbackRequest): Observable<Feedback> {
+    return this.http.post<Feedback>(`/api/course-offerings/${courseOfferingId}/feedback`, feedback);
+  }
 
   getFeedbackSummary(courseOfferingId: number): Observable<FeedbackSummaryResponse> {
     return this.http.get<FeedbackSummaryResponse>(

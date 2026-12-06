@@ -29,7 +29,7 @@ export class FeedbackList {
   readonly courseOfferingId = input.required<number>();
 
   private readonly feedbackApi = inject(FeedbackApi);
-  private readonly reload = new Subject<void>();
+  private readonly reloadRequests = new Subject<void>();
   protected readonly feedbackTotalCount = signal(0);
   protected readonly sortLabels = feedbackSortLabels;
   protected readonly displayedResult = signal<{
@@ -42,7 +42,7 @@ export class FeedbackList {
   protected readonly state = toSignal(
     combineLatest({
       id: toObservable(this.courseOfferingId),
-      retry: this.reload.pipe(startWith(null)),
+      retry: this.reloadRequests.pipe(startWith(null)),
       feedbackQuery: toObservable(this.selectedFeedbackQuery).pipe(distinctUntilChanged(isSameFeedbackQuery)),
     }).pipe(
       switchMap(({ id, feedbackQuery }) =>
@@ -71,8 +71,12 @@ export class FeedbackList {
     { initialValue: { status: 'loading' } as FeedbackState },
   );
 
+  reload(): void {
+    this.reloadRequests.next();
+  }
+
   protected retry(): void {
-    this.reload.next();
+    this.reload();
   }
 
   protected changePage(event: PageEvent): void {

@@ -1,0 +1,34 @@
+:host {
+  display: block;
+}
+
+p {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+mat-form-field {
+  display: block;
+  max-width: 16rem;
+  margin-bottom: 1rem;
+}
+
+.comment-field {
+  max-width: none;
+  margin-bottom: 0;
+}
+
+.offering-description {
+  margin-top: 0;
+}
+
+.character-count {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  color: var(--cp-secondary-text-color);
+}
+
+textarea {
+  min-height: 6rem;
+  resize: vertical;
+}

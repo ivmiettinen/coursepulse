@@ -21,7 +21,7 @@ type SummaryState =
 export class FeedbackSummary {
   readonly courseOfferingId = input.required<number>();
   private readonly feedbackApi = inject(FeedbackApi);
-  private readonly reload = new Subject<void>();
+  private readonly reloadRequests = new Subject<void>();
   private readonly summaryTitle = viewChild.required<ElementRef<HTMLHeadingElement>>('summaryTitle');
 
   // Both an offering change and a retry load the latest offering's summary.
@@ -29,7 +29,7 @@ export class FeedbackSummary {
   protected readonly state = toSignal(
     combineLatest({
       id: toObservable(this.courseOfferingId),
-      retry: this.reload.pipe(startWith(null)),
+      retry: this.reloadRequests.pipe(startWith(null)),
     }).pipe(
       switchMap(({ id }) => this.feedbackApi.getFeedbackSummary(id).pipe(
         map((summary): SummaryState => ({ status: 'ready', summary })),
@@ -40,9 +40,13 @@ export class FeedbackSummary {
     { initialValue: { status: 'loading' } as SummaryState },
   );
 
+  reload(): void {
+    this.reloadRequests.next();
+  }
+
   protected retry(): void {
     // Keep keyboard focus in the summary when the retry button disappears.
     this.summaryTitle().nativeElement.focus();
-    this.reload.next();
+    this.reload();
   }
 }

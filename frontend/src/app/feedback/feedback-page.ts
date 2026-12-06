@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -12,6 +12,7 @@ import { CourseApi } from '../course/course-api';
 import { CourseOffering } from '../course/course-offering';
 import { CourseOfferingApi } from '../course/course-offering-api';
 import { FeedbackList } from './feedback-list';
+import { FeedbackForm } from './feedback-form';
 import { FeedbackSummary } from './feedback-summary';
 import {
   defaultFeedbackQuery, feedbackQueryToParams, FeedbackRouteSelection,
@@ -34,7 +35,7 @@ type CoursesState =
 
 @Component({
   selector: 'app-feedback-page',
-  imports: [MatButtonModule, MatProgressBarModule, MatFormFieldModule, MatSelectModule, FeedbackList, FeedbackSummary],
+  imports: [MatButtonModule, MatProgressBarModule, MatFormFieldModule, MatSelectModule, FeedbackList, FeedbackSummary, FeedbackForm],
   templateUrl: './feedback-page.html',
   styleUrl: './feedback-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +50,9 @@ export class FeedbackPage {
   private offeringsCourseId: number | null = null;
 
   protected readonly state = signal<OfferingState>({ status: 'loading' });
+  protected readonly isSubmitting = signal(false);
+  private readonly feedbackSummary = viewChild(FeedbackSummary);
+  private readonly feedbackList = viewChild(FeedbackList);
   protected readonly selectedCourseId = signal<number | null>(null);
   protected readonly offerings = signal<readonly CourseOffering[]>([]);
   protected readonly routeQuery = toSignal(this.route.queryParamMap.pipe(
@@ -111,6 +115,11 @@ export class FeedbackPage {
     this.reloadCourses.next();
   }
 
+  protected refreshFeedback(): void {
+    this.feedbackSummary()?.reload();
+    this.feedbackList()?.reload();
+  }
+
   private routeQueryForNewOffering(): Required<FeedbackQuery> {
     // Keep display preferences, but start a new offering without filters or a selected page.
     const { size, sort } = this.routeQuery();
@@ -128,6 +137,7 @@ export class FeedbackPage {
   }
 
   private loadSelection(selection: FeedbackRouteSelection): Observable<OfferingState> {
+    this.isSubmitting.set(false);
     let request: Observable<OfferingState>;
     if (selection.type === 'course') {
       request = this.loadDefaultCourseOffering(selection.id);
