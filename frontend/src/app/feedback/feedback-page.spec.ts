@@ -263,6 +263,83 @@ describe('FeedbackPage', () => {
     httpTesting.expectNone('/api/course-offerings/1');
   });
 
+  it('expands only the chosen long comment in both layouts without navigating', async () => {
+    await loadCourseDetails();
+    const fourLines = 'Line one\r\nLine two\r\nLine three\r\nLine four';
+    const fullComment = fourLines + '\r\n<strong>Line five</strong>';
+    const first200Characters = 'a'.repeat(199) + '😊';
+    httpTesting.expectOne(feedbackUrl).flush({
+      ...emptyPage,
+      content: [
+        { ...feedback(1), comment: fullComment },
+        { ...feedback(2), comment: first200Characters + 'end' },
+        { ...feedback(3), comment: fourLines },
+        { ...feedback(4), comment: first200Characters },
+        feedback(5),
+      ],
+      totalElements: 5,
+      totalPages: 1,
+    } satisfies FeedbackPageResponse);
+    await fixture.whenStable();
+
+    const toggles = element.querySelectorAll<HTMLButtonElement>('.comment-toggle');
+    expect(toggles).toHaveLength(4);
+    const [tableToggle, otherTableToggle, cardToggle] = toggles;
+    const controlledComment = (button: HTMLButtonElement) =>
+      element.querySelector('#' + button.getAttribute('aria-controls'))!;
+    const tableComment = controlledComment(tableToggle);
+    const cardComment = controlledComment(cardToggle);
+    expect(tableComment.id).not.toBe(cardComment.id);
+    expect(tableComment.textContent).toBe(fourLines + '…');
+    expect(cardComment.textContent).toBe(fourLines + '…');
+    expect(controlledComment(otherTableToggle).textContent).toBe(first200Characters + '…');
+    expect(tableToggle.getAttribute('aria-expanded')).toBe('false');
+
+    tableToggle.click();
+    await fixture.whenStable();
+    expect(tableComment.textContent).toBe(fullComment);
+    expect(cardComment.textContent).toBe(fullComment);
+    expect(tableComment.querySelector('strong')).toBeNull();
+    expect(tableToggle.textContent).toBe('Show less');
+    expect(cardToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(otherTableToggle.getAttribute('aria-expanded')).toBe('false');
+
+    cardToggle.click();
+    await fixture.whenStable();
+    expect(tableComment.textContent).toBe(fourLines + '…');
+    expect(cardToggle.textContent).toBe('Show more');
+    expect(tableToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(TestBed.inject(Router).url).toBe('/?offeringId=1');
+  });
+
+  it('collapses previously expanded comments when returning to a feedback page', async () => {
+    await loadCourseDetails();
+    const firstPage: FeedbackPageResponse = {
+      ...emptyPage,
+      content: Array.from({ length: 20 }, (_, index) => ({
+        ...feedback(index + 1), comment: 'a'.repeat(201),
+      })),
+      totalElements: 21,
+      totalPages: 2,
+    };
+    httpTesting.expectOne(feedbackUrl).flush(firstPage);
+    await fixture.whenStable();
+    const commentToggle = () => element.querySelector<HTMLButtonElement>('.feedback-table .comment-toggle')!;
+    commentToggle().click();
+    await fixture.whenStable();
+    expect(commentToggle().getAttribute('aria-expanded')).toBe('true');
+
+    const paginator = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatPaginatorHarness);
+    await paginator.goToNextPage();
+    httpTesting.expectOne(feedbackUrl.replace('page=0', 'page=1')).flush({
+      ...firstPage, page: 1, content: [feedback(21)],
+    } satisfies FeedbackPageResponse);
+    await paginator.goToPreviousPage();
+    httpTesting.expectOne(feedbackUrl).flush(firstPage);
+    await fixture.whenStable();
+    expect(commentToggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('shows an empty state instead of an empty table', async () => {
     await loadCourseDetails();
     httpTesting.expectOne(feedbackUrl).flush(emptyPage);

@@ -76,6 +76,21 @@ th:last-child {
 
 .comment {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-toggle {
+  display: inline-block;
+  min-height: 1.5rem;
+  margin-inline-start: 0.35em;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cp-highlight-text-color);
+  font: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .missing-comment {

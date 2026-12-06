@@ -1,6 +1,6 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -16,9 +16,19 @@ type FeedbackState =
   | { status: 'ready'; page: FeedbackPageResponse }
   | { status: 'error'; message: string };
 
+const commentPreviewLength = 200;
+const commentPreviewLines = 4;
+
+function getCommentPreview(comment: string): string | null {
+  const firstHiddenLineBreak = [...comment.matchAll(/\r\n|[\r\n\u2028\u2029]/g)][commentPreviewLines - 1];
+  const firstLines = comment.slice(0, firstHiddenLineBreak?.index);
+  const preview = Array.from(firstLines).slice(0, commentPreviewLength).join('');
+  return preview === comment ? null : `${preview.trimEnd()}…`;
+}
+
 @Component({
   selector: 'app-feedback-list',
-  imports: [DatePipe, MatButtonModule, MatProgressBarModule, MatPaginatorModule, FeedbackFilterBar],
+  imports: [DatePipe, NgTemplateOutlet, MatButtonModule, MatProgressBarModule, MatPaginatorModule, FeedbackFilterBar],
   templateUrl: './feedback-list.html',
   styleUrl: './feedback-list.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +47,17 @@ export class FeedbackList {
     isFiltered: boolean;
     sort: FeedbackSort;
   } | null>(null);
+
+  protected readonly displayedFeedback = computed(() =>
+    this.displayedResult()?.response.content.map((feedback) => ({
+      ...feedback,
+      commentPreview: feedback.comment === null ? null : getCommentPreview(feedback.comment),
+    })) ?? [],
+  );
+  protected readonly expandedCommentIds = linkedSignal({
+    source: this.displayedResult,
+    computation: (): ReadonlySet<number> => new Set<number>(),
+  });
 
   // Ignore unchanged queries, but let Retry repeat the request after an error.
   protected readonly state = toSignal(
@@ -77,6 +98,18 @@ export class FeedbackList {
 
   protected retry(): void {
     this.reload();
+  }
+
+  protected toggleComment(feedbackId: number): void {
+    this.expandedCommentIds.update((expandedIds) => {
+      const nextExpandedIds = new Set(expandedIds);
+      if (nextExpandedIds.has(feedbackId)) {
+        nextExpandedIds.delete(feedbackId);
+      } else {
+        nextExpandedIds.add(feedbackId);
+      }
+      return nextExpandedIds;
+    });
   }
 
   protected changePage(event: PageEvent): void {

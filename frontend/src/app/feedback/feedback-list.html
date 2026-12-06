@@ -1,4 +1,22 @@
 @let result = state();
+<ng-template #commentContent let-feedback let-layout="layout">
+  @let commentId = layout + '-comment-' + feedback.id;
+  @let isExpanded = expandedCommentIds().has(feedback.id);
+  @let commentText = feedback.comment ?? 'No comment provided.';
+  @let previewText = feedback.commentPreview ?? commentText;
+  <span
+    class="comment"
+    [id]="commentId"
+    [class.missing-comment]="feedback.comment === null"
+    [textContent]="isExpanded ? commentText : previewText"
+  ></span>
+  @if (feedback.commentPreview !== null) {
+    <button class="comment-toggle" type="button"
+      [attr.aria-expanded]="isExpanded" [attr.aria-controls]="commentId"
+      (click)="toggleComment(feedback.id)"
+    >{{ isExpanded ? 'Show less' : 'Show more' }}</button>
+  }
+</ng-template>
 <section aria-labelledby="feedback-title" [attr.aria-busy]="result.status === 'loading'">
   <h2 id="feedback-title">Individual responses</h2>
   <p class="section-description">Search, filter and browse individual responses.</p>
@@ -67,14 +85,12 @@
           </tr>
         </thead>
         <tbody>
-          @for (feedback of displayed.response.content; track feedback.id) {
+          @for (feedback of displayedFeedback(); track feedback.id) {
             <tr>
               <td>{{ feedback.rating }} / 5</td>
-              <td
-                class="comment"
-                [class.missing-comment]="feedback.comment === null"
-                [textContent]="feedback.comment ?? 'No comment provided.'"
-              ></td>
+              <td>
+                <ng-container *ngTemplateOutlet="commentContent; context: { $implicit: feedback, layout: 'table' }" />
+              </td>
               <td>
                 <time [attr.datetime]="feedback.submittedAt">{{
                   feedback.submittedAt | date: 'mediumDate' : 'UTC'
@@ -85,14 +101,15 @@
         </tbody>
       </table>
       <ul class="feedback-cards" aria-labelledby="feedback-description">
-        @for (feedback of displayed.response.content; track feedback.id) {
+        @for (feedback of displayedFeedback(); track feedback.id) {
           <li>
             <dl>
               <div><dt>Rating</dt><dd>{{ feedback.rating }} / 5</dd></div>
               <div>
                 <dt>Comment</dt>
-                <dd class="comment" [class.missing-comment]="feedback.comment === null"
-                  [textContent]="feedback.comment ?? 'No comment provided.'"></dd>
+                <dd>
+                  <ng-container *ngTemplateOutlet="commentContent; context: { $implicit: feedback, layout: 'card' }" />
+                </dd>
               </div>
               <div>
                 <dt>Submitted (UTC)</dt>
